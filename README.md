@@ -40,7 +40,6 @@ npm run dev
 
 ## 배포 (GitHub Pages)
 
-- `main`에 푸시하면 `.github/workflows/deploy.yml`이 빌드해서 GitHub Pages에 올려요.
-- 저장소 Variables에 `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY`(publishable 키)를 넣어둬요.
+- `.env`가 있는 상태에서 `npm run deploy`를 실행하면 빌드 결과가 `gh-pages` 브랜치로 올라가고 GitHub Pages가 그 브랜치를 보여줘요.
 - 편지 쓰는 곳: `https://s0ooo0k.github.io/hangbul-letters/`
 - 우편함(항불장군 전용): `https://s0ooo0k.github.io/hangbul-letters/mailbox.html`
