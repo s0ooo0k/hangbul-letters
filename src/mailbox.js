@@ -3,7 +3,7 @@ import { startSnow } from './snow.js';
 import { mountScenery, SNOWMAN, pineSvg } from './scenery.js';
 import { renderCharacter } from './character.js';
 import {
-  isMock, currentUser, signIn, signOut, listLetters, countUnread, markRead, deleteLetter,
+  hasPass, setPass, clearPass, isWrongPass, listLetters, markRead, deleteLetter,
 } from './store.js';
 import { esc, formatDate, THEMES } from './ui.js';
 
@@ -21,10 +21,9 @@ function login(message = '') {
   <section class="card login">
     <div class="stage small">${SNOWMAN}</div>
     <div class="dialog static"><span class="dialog-name">눈사람 우체부</span>
-      <p class="dialog-text">여기는 항불장군 전용 우편함이에요. 로그인해 주세요!</p></div>
+      <p class="dialog-text">여기는 항불장군 전용 우편함이에요. 비밀번호를 알려주세요!</p></div>
     <form id="loginForm" class="login-form">
-      <label class="field"><span class="field-label">이메일</span><input class="input" type="email" name="email" required autocomplete="username"></label>
-      <label class="field"><span class="field-label">비밀번호</span><input class="input" type="password" name="password" required autocomplete="current-password"></label>
+      <label class="field"><span class="field-label">비밀번호</span><input class="input" type="password" name="password" required autocomplete="current-password" autofocus></label>
       <p class="error" id="err" ${message ? '' : 'hidden'}>${esc(message)}</p>
       <button class="btn primary" type="submit">우편함 열기 🔑</button>
     </form>
@@ -34,12 +33,13 @@ function login(message = '') {
     const fd = new FormData(e.target);
     const btn = e.target.querySelector('button');
     btn.disabled = true;
+    setPass(String(fd.get('password') || ''));
     try {
-      await signIn(fd.get('email'), fd.get('password'));
+      await listLetters({ page: 0, pageSize: 1, unreadOnly: false });
       board();
     } catch (err) {
-      console.error(err);
-      login('로그인에 실패했어요. 이메일/비밀번호를 확인해주세요.');
+      clearPass();
+      login(isWrongPass(err) ? '비밀번호가 달라요.' : '우편함을 못 열었어요. 잠시 뒤에 다시 해주세요.');
     }
   });
 }
@@ -57,7 +57,7 @@ function board() {
           <button data-view="village">🏡 마을</button><button data-view="list">📜 목록</button>
         </div>
         <label class="chk"><input type="checkbox" id="unreadOnly"> 안 읽은 것만</label>
-        ${isMock ? '' : '<button class="btn small ghost" id="logout">나가기</button>'}
+        <button class="btn small ghost" id="logout">나가기</button>
       </div>
     </header>
     <div id="view"></div>
@@ -82,8 +82,8 @@ function board() {
   });
   document.getElementById('prev').addEventListener('click', () => { state.page -= 1; load(); });
   document.getElementById('next').addEventListener('click', () => { state.page += 1; load(); });
-  document.getElementById('logout')?.addEventListener('click', async () => {
-    await signOut();
+  document.getElementById('logout').addEventListener('click', () => {
+    clearPass();
     login();
   });
   const dlg = document.getElementById('dlg');
@@ -97,15 +97,16 @@ function board() {
 
 async function load() {
   try {
-    const [{ rows, total }, unread] = await Promise.all([
-      listLetters({ page: state.page, pageSize: state.pageSize, unreadOnly: state.unreadOnly }),
-      countUnread(),
-    ]);
+    const { rows, total, unread } = await listLetters({ page: state.page, pageSize: state.pageSize, unreadOnly: state.unreadOnly });
     Object.assign(state, { rows, total, unread });
     renderView();
   } catch (err) {
-    console.error(err);
-    document.getElementById('view').innerHTML = '<p class="card error">편지를 못 불러왔어요. 항불장군 계정이 맞는지 확인해주세요.</p>';
+    if (isWrongPass(err)) {
+      clearPass();
+      login('비밀번호가 바뀌었어요. 다시 입력해주세요.');
+      return;
+    }
+    document.getElementById('view').innerHTML = '<p class="card error">편지를 못 불러왔어요. 잠시 뒤에 다시 해주세요.</p>';
   }
 }
 
@@ -213,4 +214,5 @@ async function openLetter(id) {
   }
 }
 
-currentUser().then((u) => (u ? board() : login()));
+if (hasPass()) board();
+else login();

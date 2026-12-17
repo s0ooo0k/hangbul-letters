@@ -12,52 +12,116 @@ create table if not exists public.letters (
 );
 create index if not exists letters_created_at_idx on public.letters (created_at desc);
 
-create table if not exists public.mailbox_owners (
-  email text primary key
-);
-
 alter table public.letters enable row level security;
-alter table public.mailbox_owners enable row level security;
 
-create or replace function public.is_mailbox_owner()
-returns boolean
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select exists (
-    select 1 from public.mailbox_owners
-    where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
-  );
-$$;
-revoke all on function public.is_mailbox_owner() from public;
-grant execute on function public.is_mailbox_owner() to anon, authenticated;
-
-revoke all on public.mailbox_owners from anon, authenticated;
 revoke all on public.letters from anon, authenticated;
 grant insert (nickname, catchphrase, content, theme, villager) on public.letters to anon, authenticated;
-grant select, delete on public.letters to authenticated;
-grant update (is_read) on public.letters to authenticated;
 
 drop policy if exists "anyone can drop a letter" on public.letters;
 create policy "anyone can drop a letter" on public.letters
   for insert to anon, authenticated with check (true);
 
 drop policy if exists "owner reads letters" on public.letters;
-create policy "owner reads letters" on public.letters
-  for select to authenticated using (public.is_mailbox_owner());
-
 drop policy if exists "owner marks letters read" on public.letters;
-create policy "owner marks letters read" on public.letters
-  for update to authenticated using (public.is_mailbox_owner()) with check (public.is_mailbox_owner());
-
 drop policy if exists "owner deletes letters" on public.letters;
-create policy "owner deletes letters" on public.letters
-  for delete to authenticated using (public.is_mailbox_owner());
+drop function if exists public.is_mailbox_owner();
+drop table if exists public.mailbox_owners;
 
--- 마지막으로 항불장군 로그인 이메일을 등록 (아래 이메일을 바꿔서 실행)
--- insert into public.mailbox_owners (email) values ('owner@example.com');
+-- 우편함 비밀번호 (해시로만 저장)
+create extension if not exists pgcrypto with schema extensions;
+
+create table if not exists public.mailbox_secret (
+  id   int primary key default 1 check (id = 1),
+  hash text not null
+);
+alter table public.mailbox_secret enable row level security;
+revoke all on public.mailbox_secret from anon, authenticated;
+
+create or replace function public.mailbox_ok(pass text)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = public, extensions
+as $$
+declare
+  ok boolean;
+begin
+  select coalesce(hash = crypt(coalesce(pass, ''), hash), false) into ok from public.mailbox_secret where id = 1;
+  if not coalesce(ok, false) then
+    perform pg_sleep(1);
+    raise exception 'wrong password' using errcode = '28P01';
+  end if;
+  return true;
+end;
+$$;
+revoke all on function public.mailbox_ok(text) from public, anon, authenticated;
+
+create or replace function public.mailbox_letters(pass text, page_from int default 0, page_size int default 24, unread_only boolean default false)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  result jsonb;
+begin
+  perform public.mailbox_ok(pass);
+  select jsonb_build_object(
+    'rows', coalesce((
+      select jsonb_agg(to_jsonb(l) order by l.created_at desc)
+      from (
+        select id, created_at, nickname, catchphrase, content, theme, villager, is_read
+        from public.letters
+        where not unread_only or not is_read
+        order by created_at desc
+        offset greatest(page_from, 0)
+        limit least(greatest(page_size, 1), 100)
+      ) l
+    ), '[]'::jsonb),
+    'total', (select count(*) from public.letters where not unread_only or not is_read),
+    'unread', (select count(*) from public.letters where not is_read)
+  ) into result;
+  return result;
+end;
+$$;
+revoke all on function public.mailbox_letters(text, int, int, boolean) from public;
+grant execute on function public.mailbox_letters(text, int, int, boolean) to anon, authenticated;
+
+create or replace function public.mailbox_mark_read(pass text, letter_id uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+begin
+  perform public.mailbox_ok(pass);
+  update public.letters set is_read = true where id = letter_id;
+end;
+$$;
+revoke all on function public.mailbox_mark_read(text, uuid) from public;
+grant execute on function public.mailbox_mark_read(text, uuid) to anon, authenticated;
+
+create or replace function public.mailbox_delete(pass text, letter_id uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+begin
+  perform public.mailbox_ok(pass);
+  delete from public.letters where id = letter_id;
+end;
+$$;
+revoke all on function public.mailbox_delete(text, uuid) from public;
+grant execute on function public.mailbox_delete(text, uuid) to anon, authenticated;
+
+-- 비밀번호 정하기/바꾸기: 아래 줄의 '새 비밀번호'를 바꿔서 SQL Editor에서 실행
+-- insert into public.mailbox_secret (id, hash) values (1, extensions.crypt('새 비밀번호', extensions.gen_salt('bf')))
+--   on conflict (id) do update set hash = excluded.hash;
 
 -- 마을에 보여줄 주민 목록 (편지 내용 제외: 닉네임·말버릇·캐릭터만 공개)
 create or replace function public.village_residents(max_count int default 60)
