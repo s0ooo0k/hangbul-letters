@@ -559,3 +559,11 @@ svg[shape-rendering] { image-rendering: pixelated; }
   .letter-dlg .paper textarea { min-height: 168px; }
   .letter-dlg .lock { margin: 6px 0; font-size: 12px; }
 }
+
+/* 우체통 읽기 */
+.letter-dlg .reader { text-align: center; }
+.reader-top { display: flex; justify-content: center; margin-bottom: 8px; }
+.reader-top svg { width: 72px; height: auto; }
+.reader-msg { margin: 0 0 16px; line-height: 1.6; }
+.letter-dlg .reader .field { text-align: left; }
+@media (max-width: 699px) { .letter-dlg .reader .me { display: none; } }

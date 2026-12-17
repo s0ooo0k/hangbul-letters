@@ -5,7 +5,7 @@ import {
   renderCharacter, normalize, randomCharacter, DEFAULT_ANIMAL, DEFAULT_HUMAN, BUILDER,
 } from './character.js';
 import {
-  sendLetter, listResidents, letterCount,
+  sendLetter, listResidents, letterCount, listLetters, setPass, clearPass, isWrongPass,
 } from './store.js';
 import { typeLines, THEMES, LIMITS } from './ui.js';
 import { createVillage } from './village.js';
@@ -114,6 +114,10 @@ document.addEventListener('keydown', (e) => {
   }
   if (t.tagName === 'INPUT') {
     e.preventDefault();
+    if (t.id === 'readPass') {
+      document.getElementById('readOpen')?.click();
+      return;
+    }
     if (t.id === 'regName') {
       document.getElementById('toVillage')?.click();
       return;
@@ -125,10 +129,14 @@ document.addEventListener('keydown', (e) => {
   if (document.body.dataset.screen === 'village') {
     const talk = document.getElementById('talk');
     if (talk && !talk.hidden) {
+      if (t.closest?.('.talk-links')) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (talk.dataset.closable === 'true') closeTalk();
-      else talk.click();
+      const firstChoice = talk.querySelector('.talk-links [data-choice]');
+      if (talk.dataset.closable === 'true') {
+        if (firstChoice) firstChoice.click();
+        else closeTalk();
+      } else talk.click();
     }
     return;
   }
@@ -293,22 +301,31 @@ function closeTalk() {
   village?.pause(false);
 }
 
-function openTalk(lines, { name = '눈사람 우체부', links = [], onDone } = {}) {
+function openTalk(lines, {
+  name = '눈사람 우체부', links = [], choices = [], onDone,
+} = {}) {
   const talk = document.getElementById('talk');
   const fresh = talk.cloneNode(true);
   talk.replaceWith(fresh);
   fresh.querySelector('.dialog-name').textContent = name;
   const linkBox = fresh.querySelector('.talk-links');
   linkBox.hidden = true;
-  linkBox.innerHTML = links.map((l) => `<a class="btn small" href="${l.url}" target="_blank" rel="noopener noreferrer">${l.label} ↗</a>`).join('');
-  linkBox.addEventListener('click', (e) => e.stopPropagation());
+  linkBox.innerHTML = links.map((l) => `<a class="btn small" href="${l.url}" target="_blank" rel="noopener noreferrer">${l.label} ↗</a>`).join('')
+    + choices.map((c, i) => `<button type="button" class="btn small ${c.primary ? 'primary' : ''}" data-choice="${i}">${c.label}</button>`).join('');
+  linkBox.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('[data-choice]');
+    if (!b) return;
+    closeTalk();
+    choices[Number(b.dataset.choice)].run();
+  });
   fresh.hidden = false;
   delete fresh.dataset.done;
   delete fresh.dataset.closable;
   village?.pause(true);
   typeLines(fresh, lines, () => {
     fresh.querySelector('.dialog-next').hidden = false;
-    if (links.length) linkBox.hidden = false;
+    if (links.length || choices.length) linkBox.hidden = false;
     setTimeout(() => { fresh.dataset.closable = 'true'; }, 0);
     onDone?.();
   });
@@ -368,7 +385,13 @@ async function openVillage() {
     player: state.char,
     playerName: mine,
     residents: others,
-    onMailbox: openLetter,
+    onMailbox: () => openTalk(['편지를 보낼까요? 읽을까요?'], {
+      name: '빨간 우체통',
+      choices: [
+        { label: '✉️ 편지 보내기', primary: true, run: openLetter },
+        { label: '📖 편지 읽기', run: openReader },
+      ],
+    }),
     onTalk: (id) => {
       const t = TALKS[id]?.();
       if (t) openTalk(t.lines, { name: t.name, links: t.links });
@@ -391,6 +414,53 @@ async function openVillage() {
         THANKS[Math.floor(Math.random() * THANKS.length)],
         '이제 이 마을 주민이에요. 천천히 구경하고 가요!',
       ]);
+    });
+    dlg.addEventListener('close', () => {
+      if (document.getElementById('talk')?.hidden !== false) village?.pause(false);
+    }, { once: true });
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  }
+
+  function openReader() {
+    village.pause(true);
+    const dlg = document.getElementById('letterDlg');
+    dlg.innerHTML = `
+    <form class="card letter-step reader" id="readForm">
+      <div class="reader-top">${MAILBOX}</div>
+      <p class="reader-msg">🔒 비밀번호를 입력하면<br>항불이만 편지를 읽을 수 있어요</p>
+      <label class="field">
+        <span class="field-label">비밀번호</span>
+        <input id="readPass" class="input" type="password" required autocomplete="current-password">
+      </label>
+      <p class="error" id="readErr" hidden></p>
+      <div class="actions row">
+        <button type="button" class="btn ghost" id="readCancel">닫기</button>
+        <button type="submit" class="btn primary" id="readOpen">우편함 열기 🔑</button>
+      </div>
+    </form>`;
+    dlg.showModal();
+    const form = dlg.querySelector('#readForm');
+    const input = dlg.querySelector('#readPass');
+    const err = dlg.querySelector('#readErr');
+    const btn = dlg.querySelector('#readOpen');
+    input.focus();
+    dlg.querySelector('#readCancel').addEventListener('click', () => dlg.close());
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!input.value) return;
+      btn.disabled = true;
+      err.hidden = true;
+      setPass(input.value);
+      try {
+        await listLetters({ page: 0, pageSize: 1, unreadOnly: false });
+        window.location.href = './mailbox.html';
+      } catch (ex) {
+        clearPass();
+        err.textContent = isWrongPass(ex) ? '비밀번호가 달라요. 항불이만 열 수 있어요!' : '우편함을 못 열었어요. 잠시 뒤에 다시 해주세요.';
+        err.hidden = false;
+        btn.disabled = false;
+        input.select();
+      }
     });
     dlg.addEventListener('close', () => {
       if (document.getElementById('talk')?.hidden !== false) village?.pause(false);

@@ -363,7 +363,7 @@ export function createVillage(root, {
   }
 
   const LABELS = {
-    mailbox: '📮 편지 쓰기', snowman: '💬 말 걸기', guide: '🎬 영상 보기', pigeon: '🐦 비둘기',
+    mailbox: '📮 우체통 열기', snowman: '💬 말 걸기', guide: '🎬 영상 보기', pigeon: '🐦 비둘기',
   };
   let lastNear = null;
   function updatePrompt() {
