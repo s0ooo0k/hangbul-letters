@@ -20,7 +20,7 @@ npm run dev
 2. SQL Editor에 `supabase/schema.sql` 전체를 붙여넣고 실행
 3. 우편함 비밀번호 정하기 (SQL Editor에서 '새 비밀번호'를 바꿔서 실행, 바꿀 때도 같은 줄)
    ```sql
-   insert into public.mailbox_secret (id, hash) values (1, extensions.crypt('새 비밀번호', extensions.gen_salt('bf')))
+   insert into public.mailbox_secret (id, hash) values (1, extensions.crypt(btrim('새 비밀번호'), extensions.gen_salt('bf')))
      on conflict (id) do update set hash = excluded.hash;
    ```
 4. Project Settings → API Keys에서 URL과 **publishable(anon) key**를 `.env`에 넣기

@@ -47,7 +47,7 @@ as $$
 declare
   ok boolean;
 begin
-  select coalesce(hash = crypt(coalesce(pass, ''), hash), false) into ok from public.mailbox_secret where id = 1;
+  select coalesce(hash = crypt(btrim(coalesce(pass, '')), hash), false) into ok from public.mailbox_secret where id = 1;
   if not coalesce(ok, false) then
     perform pg_sleep(1);
     raise exception 'wrong password' using errcode = '28P01';
@@ -120,7 +120,7 @@ revoke all on function public.mailbox_delete(text, uuid) from public;
 grant execute on function public.mailbox_delete(text, uuid) to anon, authenticated;
 
 -- 비밀번호 정하기/바꾸기: 아래 줄의 '새 비밀번호'를 바꿔서 SQL Editor에서 실행
--- insert into public.mailbox_secret (id, hash) values (1, extensions.crypt('새 비밀번호', extensions.gen_salt('bf')))
+-- insert into public.mailbox_secret (id, hash) values (1, extensions.crypt(btrim('새 비밀번호'), extensions.gen_salt('bf')))
 --   on conflict (id) do update set hash = excluded.hash;
 
 -- 마을에 보여줄 주민 목록 (편지 내용 제외: 닉네임·말버릇·캐릭터만 공개)
