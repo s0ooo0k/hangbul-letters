@@ -517,3 +517,28 @@ svg[shape-rendering] { image-rendering: pixelated; }
   100% { opacity: 0; translate: 0 -18px; }
 }
 @keyframes twinkle { 0%, 100% { opacity: 0; } 30%, 60% { opacity: 1; } }
+
+/* 모바일: 마을 전체화면 */
+@media (max-width: 699px) {
+  body[data-screen="village"] { overflow: hidden; }
+  body[data-screen="village"] .app { padding: 0; max-width: none; }
+  body[data-screen="village"] .village-screen { position: fixed; inset: 0; z-index: 20; gap: 0; display: block; }
+  body[data-screen="village"] .v-stage { position: absolute; inset: 0; }
+  body[data-screen="village"] .village-root { margin: 0; height: 100%; }
+  body[data-screen="village"] .viewport { height: 100dvh; box-shadow: none; }
+  body[data-screen="village"] .v-hud {
+    position: absolute; z-index: 650; top: calc(env(safe-area-inset-top) + 10px); left: 10px; right: 10px;
+    flex-wrap: nowrap; padding: 8px 12px; gap: 8px; pointer-events: none;
+  }
+  body[data-screen="village"] .v-hud .title { font-size: 16px; white-space: nowrap; }
+  body[data-screen="village"] .v-sub,
+  body[data-screen="village"] .v-chips .chip:last-child,
+  body[data-screen="village"] .v-hint { display: none; }
+  body[data-screen="village"] .v-chips { flex-wrap: nowrap; }
+  body[data-screen="village"] .v-bottom {
+    position: absolute; z-index: 640; left: 10px; bottom: calc(env(safe-area-inset-bottom) + 14px); margin: 0;
+  }
+  body[data-screen="village"] .v-bottom .btn { font-size: 12px; padding: 8px 10px; }
+  body[data-screen="village"] .v-act { bottom: calc(env(safe-area-inset-bottom) + 14px); right: 10px; }
+  body[data-screen="village"] .talk { left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 12px); }
+}
